@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String            @id @default(auto()) @map("_id") @db.ObjectId
+  clerkId         String            @unique
+  email           String            @unique
+  name            String?
+  image           String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  highlights      Highlight[]
+  bookmarks       Bookmark[]
+  readingProgress ReadingProgress[]
+
+  @@map("users")
+}
+
+model Book {
+  id              String            @id @default(auto()) @map("_id") @db.ObjectId
+  title           String
+  author          String
+  slug            String            @unique
+  description     String?
+  cover           String?
+  pages           Int
+  category        String
+  pdfUrl          String
+  createdAt       DateTime          @default(now())
+  highlights      Highlight[]
+  bookmarks       Bookmark[]
+  progress        ReadingProgress[]
+
+  @@map("books")
+}
+
+model Highlight {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  bookId      String   @db.ObjectId
+  pageNumber  Int
+  text        String
+  color       String
+  note        String?
+  position    Json
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([userId, bookId])
+  @@map("highlights")
+}
+
+model Bookmark {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  bookId      String   @db.ObjectId
+  pageNumber  Int
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId, pageNumber])
+  @@map("bookmarks")
+}
+
+model ReadingProgress {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  bookId      String   @db.ObjectId
+  currentPage Int      @default(1)
+  percentage  Float    @default(0)
+  lastRead    DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@map("reading_progress")
+}
