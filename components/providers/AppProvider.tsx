@@ -3,6 +3,7 @@
 import { ReactNode, useEffect, useState } from 'react'
 import { ClerkProvider } from '@clerk/nextjs'
 import { Toaster } from 'react-hot-toast'
+import { PWAProvider } from './PWAProvider'
 
 interface AppProviderProps {
   children: ReactNode
@@ -17,8 +18,8 @@ export function AppProvider({ children }: AppProviderProps) {
 
   if (!mounted) {
     return (
-      <div className="min-h-screen bg-[#0a0a0f] flex items-center justify-center">
-        <div className="animate-spin w-8 h-8 border-2 border-[#6366f1] border-t-transparent rounded-full" />
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="animate-spin w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full" />
       </div>
     )
   }
@@ -28,30 +29,32 @@ export function AppProvider({ children }: AppProviderProps) {
       appearance={{
         variables: {
           colorPrimary: '#6366f1',
-          colorBackground: '#1a1a24',
-          colorInputBackground: '#12121a',
-          colorText: '#f5f5f7',
-          colorTextSecondary: '#a1a1aa',
-          borderRadius: '8px',
+          colorBackground: '#1e293b',
+          colorInputBackground: '#0f172a',
+          colorText: '#f1f5f9',
+          colorTextSecondary: '#94a3b8',
+          borderRadius: '12px',
           fontFamily: 'Inter, sans-serif',
         },
         elements: {
           formButtonPrimary: 'gradient-bg',
-          card: 'bg-[#1a1a24] border border-[rgba(255,255,255,0.08)]',
+          card: 'bg-slate-800 border border-slate-700',
         }
       }}
     >
-      {children}
-      <Toaster
-        position="bottom-right"
-        toastOptions={{
-          style: {
-            background: '#1a1a24',
-            color: '#f5f5f7',
-            border: '1px solid rgba(255,255,255,0.08)',
-          },
-        }}
-      />
+      <PWAProvider>
+        {children}
+        <Toaster
+          position="bottom-right"
+          toastOptions={{
+            style: {
+              background: '#1e293b',
+              color: '#f1f5f9',
+              border: '1px solid rgba(255,255,255,0.1)',
+            },
+          }}
+        />
+      </PWAProvider>
     </ClerkProvider>
   )
 }

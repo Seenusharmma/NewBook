@@ -1,0 +1,39 @@
+{
+  "name": "BookVerse",
+  "short_name": "BookVerse",
+  "description": "Modern Book Reading Platform - Read, highlight, and annotate your favorite books",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#6366f1",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/icon-512x512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512x512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": ["books", "education", "productivity"],
+  "shortcuts": [
+    {
+      "name": "Dashboard",
+      "short_name": "Dashboard",
+      "description": "Open your book library",
+      "url": "/dashboard"
+    },
+    {
+      "name": "Browse Books",
+      "short_name": "Library",
+      "description": "Browse all books",
+      "url": "/dashboard"
+    }
+  ]
+}
