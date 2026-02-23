@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
         user = await prisma.user.create({
           data: {
             clerkId: userId,
-            email: null,
+            email: undefined,
             name: 'User'
           }
         })
