@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import { motion } from 'framer-motion'
 import { useUser } from '@clerk/nextjs'
 import { Card } from '@/components/ui/Card'
@@ -25,11 +26,15 @@ export default function ProfilePage() {
       <Card className="p-5 sm:p-8">
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-6">
           {user?.imageUrl ? (
-            <img
-              src={user.imageUrl}
-              alt={user.fullName || 'User'}
-              className="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-[#6366f1]/20 shrink-0"
-            />
+            <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-[#6366f1]/20 shrink-0 overflow-hidden">
+              <Image
+                src={user.imageUrl}
+                alt={user.fullName || 'User'}
+                width={128}
+                height={128}
+                className="w-full h-full object-cover"
+              />
+            </div>
           ) : (
             <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full gradient-bg flex items-center justify-center shrink-0">
               <IoPersonOutline className="w-12 h-12 sm:w-16 sm:h-16 text-white" />

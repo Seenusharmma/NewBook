@@ -12,7 +12,7 @@ import { books } from '@/lib/books'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
-import { HIGHLIGHT_COLORS } from '@/types'
+import { HIGHLIGHT_COLORS, HighlightData } from '@/types'
 import {
   IoArrowBack,
   IoChevronBack,
@@ -55,7 +55,7 @@ export default function BookReaderPage() {
   const [selectedText, setSelectedText] = useState('')
   const [selectedColor, setSelectedColor] = useState(HIGHLIGHT_COLORS[0].value)
   const [highlightNote, setHighlightNote] = useState('')
-  const [highlights, setHighlights] = useState<any[]>([])
+  const [highlights, setHighlights] = useState<HighlightData[]>([])
   const [showSidebar, setShowSidebar] = useState(false)
   const [showMobileHighlights, setShowMobileHighlights] = useState(false)
   const [showMobileMenu, setShowMobileMenu] = useState(false)
@@ -253,13 +253,10 @@ export default function BookReaderPage() {
     </div>
   )
 
-  const theme = darkMode ? 'dark' : 'light'
   const bgColor = darkMode ? 'bg-slate-950' : 'bg-slate-100'
-  const cardBg = darkMode ? 'bg-slate-900' : 'bg-white'
   const textPrimary = darkMode ? 'text-slate-100' : 'text-slate-800'
   const textSecondary = darkMode ? 'text-slate-400' : 'text-slate-500'
   const textMuted = darkMode ? 'text-slate-500' : 'text-slate-400'
-  const borderColor = darkMode ? 'border-slate-800' : 'border-slate-200'
 
   return (
     <div className={`min-h-screen flex flex-col ${bgColor}`}>
@@ -573,7 +570,7 @@ export default function BookReaderPage() {
       >
         <div className="space-y-4">
           <div className="p-3 bg-slate-800 rounded-xl border border-slate-700">
-            <p className="text-sm text-slate-400 line-clamp-4 leading-relaxed italic">"{selectedText}"</p>
+            <p className="text-sm text-slate-400 line-clamp-4 leading-relaxed italic">&quot;{selectedText}&quot;</p>
           </div>
 
           <div>

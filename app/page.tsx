@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion'
 import Link from 'next/link'
+import Image from 'next/image'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { IoBookOutline, IoColorPaletteOutline, IoCloudOutline, IoFlashOutline, IoSparklesOutline, IoArrowForward } from 'react-icons/io5'
@@ -261,11 +262,15 @@ export default function LandingPage() {
               >
                 <Card className="p-5 sm:p-6 h-full">
                   <div className="flex items-center gap-3 sm:gap-4 mb-4 sm:mb-5">
-                    <img
-                      src={testimonial.avatar}
-                      alt={testimonial.name}
-                      className="w-10 h-10 sm:w-12 sm:h-12 rounded-full ring-2 ring-indigo-500/30 shrink-0"
-                    />
+                    <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full ring-2 ring-indigo-500/30 shrink-0 overflow-hidden">
+                      <Image
+                        src={testimonial.avatar}
+                        alt={testimonial.name}
+                        width={48}
+                        height={48}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
                     <div>
                       <h4 className="text-slate-100 font-medium text-sm sm:text-base">{testimonial.name}</h4>
                       <p className="text-slate-500 text-xs sm:text-sm">{testimonial.role}</p>

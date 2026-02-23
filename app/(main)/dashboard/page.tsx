@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Swiper, SwiperSlide } from 'swiper/react'
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button'
 import {
   IoArrowForward, IoSearchOutline, IoTimeOutline, IoStarOutline,
   IoBookOutline, IoSparklesOutline, IoGridOutline, IoListOutline,
-  IoChevronDown, IoClose, IoFilterOutline
+  IoClose, IoFilterOutline
 } from 'react-icons/io5'
 import 'swiper/css'
 
@@ -37,8 +37,8 @@ export default function DashboardPage() {
     return matchesCategory && matchesSearch
   })
 
-  // Random progress — stable per render via index
-  const progresses = useRef(books.map(() => Math.floor(Math.random() * 50 + 20)))
+  // Sample progress for demo — deterministic based on book index
+  const sampleProgresses = books.map((_, i) => (i * 17 + 20) % 70 + 20)
 
   return (
     <motion.div
@@ -118,9 +118,9 @@ export default function DashboardPage() {
                         Page 45 of {book.pages}
                       </p>
                       <div className="h-1 bg-slate-700 rounded-full overflow-hidden">
-                        <div className="h-full gradient-bg rounded-full" style={{ width: `${progresses.current[i]}%` }} />
+                        <div className="h-full gradient-bg rounded-full" style={{ width: `${sampleProgresses[i]}%` }} />
                       </div>
-                      <p className="text-[10px] text-slate-600 mt-0.5">{progresses.current[i]}% complete</p>
+                      <p className="text-[10px] text-slate-600 mt-0.5">{sampleProgresses[i]}% complete</p>
                     </div>
                   </div>
                 </Card>

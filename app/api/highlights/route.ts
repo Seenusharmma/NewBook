@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
             name: 'User'
           }
         })
-      } catch (e) {
+      } catch {
         user = await prisma.user.findUnique({
           where: { clerkId: userId }
         })

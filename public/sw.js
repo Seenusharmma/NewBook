@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 const CACHE_NAME = 'bookverse-v1';
 const OFFLINE_URL = '/offline.html';
 
@@ -59,7 +60,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const cacheStrategy = Object.entries(CACHE_STRATEGIES).find(([strategy, patterns]) =>
+  const cacheStrategy = Object.entries(CACHE_STRATEGIES).find(([, patterns]) =>
     patterns.some((pattern) => pattern.test(url.pathname))
   );
 
@@ -103,7 +104,7 @@ async function networkFirst(request) {
       cache.put(request, networkResponse.clone());
     }
     return networkResponse;
-  } catch (error) {
+  } catch {
     console.log('[ServiceWorker] Network failed, trying cache:', request.url);
     const cachedResponse = await caches.match(request);
     if (cachedResponse) {

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { SignOutButton, UserButton, useUser } from '@clerk/nextjs'
@@ -102,11 +103,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className="pt-4 border-t border-slate-800/50 mt-4">
             <div className="flex items-center gap-3 mb-3 p-3 rounded-xl bg-slate-800/30">
               {user?.imageUrl ? (
-                <img 
-                  src={user.imageUrl} 
-                  alt={user.fullName || 'User'}
-                  className="w-9 h-9 rounded-full ring-2 ring-indigo-500/30 shrink-0"
-                />
+                <div className="w-9 h-9 rounded-full ring-2 ring-indigo-500/30 shrink-0 overflow-hidden">
+                  <Image 
+                    src={user.imageUrl} 
+                    alt={user.fullName || 'User'}
+                    width={36}
+                    height={36}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
               ) : (
                 <div className="w-9 h-9 rounded-full gradient-bg flex items-center justify-center shrink-0">
                   <span className="text-white font-medium text-sm">
