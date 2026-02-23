@@ -12,7 +12,7 @@ import { books } from '@/lib/books'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
-import { HIGHLIGHT_COLORS, HighlightData } from '@/types'
+import { HIGHLIGHT_COLORS } from '@/types'
 import {
   IoArrowBack,
   IoChevronBack,
@@ -33,11 +33,10 @@ import toast from 'react-hot-toast'
 
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`
 
-// Detect initial mobile scale from window width
 function getInitialScale() {
   if (typeof window === 'undefined') return 1.0
-  if (window.innerWidth < 480) return 0.7
-  if (window.innerWidth < 768) return 0.9
+  if (window.innerWidth < 480) return 0.6
+  if (window.innerWidth < 768) return 0.8
   return 1.2
 }
 
@@ -56,15 +55,36 @@ export default function BookReaderPage() {
   const [selectedText, setSelectedText] = useState('')
   const [selectedColor, setSelectedColor] = useState(HIGHLIGHT_COLORS[0].value)
   const [highlightNote, setHighlightNote] = useState('')
-  const [highlights, setHighlights] = useState<HighlightData[]>([])
+  const [highlights, setHighlights] = useState<any[]>([])
   const [showSidebar, setShowSidebar] = useState(false)
   const [showMobileHighlights, setShowMobileHighlights] = useState(false)
   const [showMobileMenu, setShowMobileMenu] = useState(false)
   const [pageInputValue, setPageInputValue] = useState('')
   const [editingPage, setEditingPage] = useState(false)
+  const [isLoadingHighlights, setIsLoadingHighlights] = useState(true)
   const pageInputRef = useRef<HTMLInputElement>(null)
 
-  // Update scale on window resize
+  // Fetch highlights from database
+  useEffect(() => {
+    async function fetchHighlights() {
+      if (!userId || !book) return
+      
+      try {
+        const response = await fetch(`/api/highlights?bookId=${book.slug}`)
+        if (response.ok) {
+          const data = await response.json()
+          setHighlights(data)
+        }
+      } catch (error) {
+        console.error('Error fetching highlights:', error)
+      } finally {
+        setIsLoadingHighlights(false)
+      }
+    }
+    
+    fetchHighlights()
+  }, [userId, book])
+
   useEffect(() => {
     const handleResize = () => {
       setScale(getInitialScale())
@@ -87,22 +107,66 @@ export default function BookReaderPage() {
 
   const saveHighlight = async () => {
     if (!userId || !book) return
-    const newHighlight: HighlightData = {
-      id: Date.now().toString(),
-      userId,
-      bookId: book.id,
-      pageNumber,
-      text: selectedText,
-      color: selectedColor,
-      note: highlightNote || undefined,
-      position: { rects: [], pageWidth: 0, pageHeight: 0 },
-      createdAt: new Date()
+
+    try {
+      const response = await fetch('/api/highlights', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookId: book.slug,
+          pageNumber,
+          text: selectedText,
+          color: selectedColor,
+          note: highlightNote || null,
+        })
+      })
+
+      if (response.ok) {
+        const newHighlight = await response.json()
+        setHighlights([newHighlight, ...highlights])
+        toast.success('Highlight saved!')
+      } else {
+        toast.error('Failed to save highlight')
+      }
+    } catch (error) {
+      console.error('Error saving highlight:', error)
+      toast.error('Failed to save highlight')
     }
-    setHighlights([...highlights, newHighlight])
+
     setShowHighlightModal(false)
     setSelectedText('')
     setHighlightNote('')
-    toast.success('Highlight saved!')
+  }
+
+  const deleteHighlight = async (highlightId: string) => {
+    try {
+      const response = await fetch(`/api/highlights?id=${highlightId}`, {
+        method: 'DELETE'
+      })
+      
+      if (response.ok) {
+        setHighlights(highlights.filter(h => h.id !== highlightId))
+        toast.success('Highlight deleted')
+      }
+    } catch (error) {
+      console.error('Error deleting highlight:', error)
+      toast.error('Failed to delete highlight')
+    }
+  }
+
+  const exportHighlights = () => {
+    const content = highlights.map(h => 
+      `[Page ${h.pageNumber}] "${h.text}"${h.note ? `\nNote: ${h.note}` : ''}\n`
+    ).join('\n')
+
+    const blob = new Blob([content], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${book?.title || 'highlights'}-highlights.txt`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success('Highlights exported!')
   }
 
   const goToPrevPage = () => setPageNumber(prev => Math.max(prev - 1, 1))
@@ -135,41 +199,52 @@ export default function BookReaderPage() {
 
   const HighlightsList = () => (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between p-4 border-b border-[rgba(255,255,255,0.08)]">
-        <h3 className="text-sm font-semibold text-[#f5f5f7]">Highlights ({highlights.length})</h3>
+      <div className="flex items-center justify-between p-4 border-b border-slate-700/50">
+        <h3 className="text-sm font-semibold text-slate-200">Highlights ({highlights.length})</h3>
         <button onClick={() => { setShowMobileHighlights(false); setShowSidebar(false) }}
-          className="p-1.5 rounded-lg hover:bg-[#1a1a24] text-[#71717a] transition-colors">
+          className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 transition-colors">
           <IoClose className="w-4 h-4" />
         </button>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        {highlights.length === 0 ? (
+        {isLoadingHighlights ? (
           <div className="text-center py-8">
-            <IoBookmarkOutline className="w-10 h-10 text-[#3a3a4a] mx-auto mb-3" />
-            <p className="text-[#71717a] text-sm">Select text in the PDF to create highlights.</p>
+            <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+            <p className="text-slate-500 text-sm">Loading highlights...</p>
+          </div>
+        ) : highlights.length === 0 ? (
+          <div className="text-center py-8">
+            <IoBookmarkOutline className="w-10 h-10 text-slate-700 mx-auto mb-3" />
+            <p className="text-slate-500 text-sm">Select text in the PDF to create highlights.</p>
           </div>
         ) : (
           highlights.map((highlight) => (
             <div
               key={highlight.id}
-              className="p-3 rounded-xl bg-[#1a1a24] border border-[rgba(255,255,255,0.06)] cursor-pointer hover:border-[rgba(255,255,255,0.15)] transition-colors"
+              className="p-3 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer hover:border-slate-600 transition-colors group"
               onClick={() => { setPageNumber(highlight.pageNumber); setShowMobileHighlights(false) }}
             >
               <div className="flex items-start gap-2 mb-2">
                 <div className="w-2.5 h-2.5 rounded-full shrink-0 mt-1" style={{ backgroundColor: highlight.color }} />
-                <p className="text-xs text-[#a1a1aa] line-clamp-3 leading-relaxed">{highlight.text}</p>
+                <p className="text-xs text-slate-400 line-clamp-3 leading-relaxed">{highlight.text}</p>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[#71717a] bg-[#12121a] px-2 py-0.5 rounded-full">Page {highlight.pageNumber}</span>
-                {highlight.note && <span className="text-[10px] text-[#6366f1]">Has note ›</span>}
+                <span className="text-[10px] text-slate-500 bg-slate-900 px-2 py-0.5 rounded-full">Page {highlight.pageNumber}</span>
+                {highlight.note && <span className="text-[10px] text-indigo-400">Has note ›</span>}
+                <button 
+                  onClick={(e) => { e.stopPropagation(); deleteHighlight(highlight.id) }}
+                  className="text-xs text-red-400 hover:text-red-300 opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  Delete
+                </button>
               </div>
             </div>
           ))
         )}
       </div>
       {highlights.length > 0 && (
-        <div className="p-4 border-t border-[rgba(255,255,255,0.08)]">
-          <Button variant="outline" size="sm" className="w-full text-xs">
+        <div className="p-4 border-t border-slate-700/50">
+          <Button variant="outline" size="sm" className="w-full text-xs" onClick={exportHighlights}>
             <IoDownloadOutline className="w-3.5 h-3.5 mr-1.5" />
             Export Highlights
           </Button>
@@ -178,37 +253,40 @@ export default function BookReaderPage() {
     </div>
   )
 
+  const theme = darkMode ? 'dark' : 'light'
+  const bgColor = darkMode ? 'bg-slate-950' : 'bg-slate-100'
+  const cardBg = darkMode ? 'bg-slate-900' : 'bg-white'
+  const textPrimary = darkMode ? 'text-slate-100' : 'text-slate-800'
+  const textSecondary = darkMode ? 'text-slate-400' : 'text-slate-500'
+  const textMuted = darkMode ? 'text-slate-500' : 'text-slate-400'
+  const borderColor = darkMode ? 'border-slate-800' : 'border-slate-200'
+
   return (
-    <div className={`min-h-screen flex flex-col ${darkMode ? 'bg-[#0a0a0f]' : 'bg-[#f0f0f5]'}`}>
-
-      {/* ── TOP HEADER BAR ── */}
-      <header className={`sticky top-0 z-30 shrink-0 ${darkMode ? 'glass' : 'glass-light'}`}>
-        {/* Main toolbar */}
+    <div className={`min-h-screen flex flex-col ${bgColor}`}>
+      {/* Header */}
+      <header className={`sticky top-0 z-50 shrink-0 ${darkMode ? 'glass border-slate-800' : 'bg-white/80 border-slate-200'}`}>
         <div className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5">
-
-          {/* Back */}
           <Link href="/dashboard" className="shrink-0">
             <Button variant="ghost" size="sm" className="p-1.5 sm:p-2 h-auto">
               <IoArrowBack className="w-4 h-4 sm:w-5 sm:h-5" />
             </Button>
           </Link>
 
-          {/* Book title — mobile truncated */}
           <div className="flex-1 min-w-0 px-1">
-            <h1 className={`font-semibold truncate text-sm sm:text-base leading-tight ${darkMode ? 'text-[#f5f5f7]' : 'text-slate-800'}`}>
+            <h1 className={`font-semibold truncate text-sm sm:text-base leading-tight ${textPrimary}`}>
               {book.title}
             </h1>
-            <p className={`text-[10px] sm:text-xs truncate ${darkMode ? 'text-[#71717a]' : 'text-slate-500'}`}>
+            <p className={`text-[10px] sm:text-xs truncate ${textMuted}`}>
               {book.author}
             </p>
           </div>
 
           {/* Desktop Zoom */}
-          <div className="hidden md:flex items-center gap-0.5 border-r border-[rgba(255,255,255,0.08)] pr-2 mr-1">
+          <div className="hidden md:flex items-center gap-0.5 border-r border-slate-700 pr-2 mr-1">
             <Button variant="ghost" size="sm" className="p-1.5 h-auto" onClick={() => setScale(s => Math.max(s - 0.15, 0.5))}>
               <IoRemoveOutline className="w-4 h-4" />
             </Button>
-            <span className={`text-xs min-w-[40px] text-center font-mono ${darkMode ? 'text-[#a1a1aa]' : 'text-slate-600'}`}>
+            <span className={`text-xs min-w-[40px] text-center font-mono ${textSecondary}`}>
               {Math.round(scale * 100)}%
             </span>
             <Button variant="ghost" size="sm" className="p-1.5 h-auto" onClick={() => setScale(s => Math.min(s + 0.15, 2.5))}>
@@ -216,17 +294,17 @@ export default function BookReaderPage() {
             </Button>
           </div>
 
-          {/* Theme */}
+          {/* Theme Toggle */}
           <Button variant="ghost" size="sm" className="p-1.5 sm:p-2 h-auto shrink-0" onClick={() => setDarkMode(!darkMode)}>
             {darkMode ? <IoSunnyOutline className="w-4 h-4 sm:w-5 sm:h-5" /> : <IoMoonOutline className="w-4 h-4 sm:w-5 sm:h-5" />}
           </Button>
 
-          {/* Fullscreen — sm+ */}
+          {/* Fullscreen - sm+ */}
           <Button variant="ghost" size="sm" className="hidden sm:flex p-1.5 sm:p-2 h-auto shrink-0" onClick={() => setIsFullscreen(!isFullscreen)}>
             {isFullscreen ? <IoContractOutline className="w-4 h-4 sm:w-5 sm:h-5" /> : <IoExpandOutline className="w-4 h-4 sm:w-5 sm:h-5" />}
           </Button>
 
-          {/* Highlights sidebar toggle — lg+ */}
+          {/* Highlights toggle - lg+ */}
           <Button variant="ghost" size="sm" className="hidden lg:flex p-1.5 h-auto shrink-0" onClick={() => setShowSidebar(!showSidebar)}>
             <IoBookmarkOutline className="w-4 h-4" />
             {highlights.length > 0 && (
@@ -236,14 +314,14 @@ export default function BookReaderPage() {
             )}
           </Button>
 
-          {/* Mobile overflow menu */}
+          {/* Mobile menu */}
           <Button variant="ghost" size="sm" className="lg:hidden p-1.5 h-auto shrink-0" onClick={() => setShowMobileMenu(!showMobileMenu)}>
             <IoEllipsisHorizontal className="w-4 h-4" />
           </Button>
         </div>
 
         {/* Progress bar */}
-        <div className={`h-0.5 sm:h-1 ${darkMode ? 'bg-[#1a1a24]' : 'bg-slate-200'}`}>
+        <div className={`h-0.5 sm:h-1 ${darkMode ? 'bg-slate-900' : 'bg-slate-200'}`}>
           <motion.div
             className="h-full gradient-bg"
             animate={{ width: `${progress}%` }}
@@ -267,25 +345,24 @@ export default function BookReaderPage() {
               initial={{ opacity: 0, scale: 0.95, y: -8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: -8 }}
-              className="fixed top-14 right-3 z-50 bg-[#1a1a24] border border-[rgba(255,255,255,0.1)] rounded-2xl shadow-2xl overflow-hidden min-w-[180px] lg:hidden"
+              className="fixed top-14 right-3 z-50 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden min-w-[180px] lg:hidden"
             >
-              {/* Zoom controls in menu */}
-              <div className={`flex items-center justify-between px-4 py-3 border-b border-[rgba(255,255,255,0.08)]`}>
-                <span className="text-xs text-[#a1a1aa]">Zoom</span>
+              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+                <span className="text-xs text-slate-400">Zoom</span>
                 <div className="flex items-center gap-2">
                   <button onClick={() => setScale(s => Math.max(s - 0.15, 0.5))}
-                    className="w-7 h-7 rounded-lg bg-[#12121a] flex items-center justify-center text-[#a1a1aa] hover:text-white">
+                    className="w-7 h-7 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white">
                     <IoRemoveOutline className="w-3.5 h-3.5" />
                   </button>
-                  <span className="text-xs text-[#f5f5f7] font-mono min-w-[36px] text-center">{Math.round(scale * 100)}%</span>
+                  <span className="text-xs text-slate-200 font-mono min-w-[36px] text-center">{Math.round(scale * 100)}%</span>
                   <button onClick={() => setScale(s => Math.min(s + 0.15, 2.5))}
-                    className="w-7 h-7 rounded-lg bg-[#12121a] flex items-center justify-center text-[#a1a1aa] hover:text-white">
+                    className="w-7 h-7 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white">
                     <IoAddOutline className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
               <button onClick={() => { setShowMobileHighlights(true); setShowMobileMenu(false) }}
-                className="w-full flex items-center gap-3 px-4 py-3 text-sm text-[#a1a1aa] hover:text-[#f5f5f7] hover:bg-[#12121a] transition-colors">
+                className="w-full flex items-center gap-3 px-4 py-3 text-sm text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors">
                 <IoBookmarkOutline className="w-4 h-4" />
                 Highlights
                 {highlights.length > 0 && (
@@ -293,7 +370,7 @@ export default function BookReaderPage() {
                 )}
               </button>
               <button onClick={() => { setIsFullscreen(!isFullscreen); setShowMobileMenu(false) }}
-                className="w-full flex items-center gap-3 px-4 py-3 text-sm text-[#a1a1aa] hover:text-[#f5f5f7] hover:bg-[#12121a] transition-colors">
+                className="w-full flex items-center gap-3 px-4 py-3 text-sm text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors">
                 {isFullscreen ? <IoContractOutline className="w-4 h-4" /> : <IoExpandOutline className="w-4 h-4" />}
                 {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
               </button>
@@ -302,30 +379,30 @@ export default function BookReaderPage() {
         )}
       </AnimatePresence>
 
-      {/* ── BODY (PDF + Sidebar) ── */}
+      {/* Body */}
       <div className="flex flex-1 min-h-0">
         {/* PDF Area */}
-        <main className={`flex-1 overflow-auto ${isFullscreen ? 'fixed inset-0 z-40 overflow-auto' : ''}`}>
+        <main className={`flex-1 overflow-auto ${isFullscreen ? 'fixed inset-0 z-30 overflow-auto pt-14' : ''}`}>
           <div className={`mx-auto pb-24 sm:pb-6 ${scale > 1.5 ? 'px-0' : 'px-2 sm:px-4 md:px-6'}`}
                style={{ maxWidth: scale > 1.5 ? '100%' : '900px' }}>
-            <Card className={`overflow-auto mt-3 sm:mt-4 ${darkMode ? 'border-[rgba(255,255,255,0.06)]' : 'bg-white shadow-sm'}`}>
+            <Card className={`overflow-hidden ${darkMode ? 'border-slate-800' : 'bg-white shadow-sm'}`}>
               <div className="relative" onMouseUp={handleTextSelection}>
                 <Document
                   file={book.pdfUrl}
                   onLoadSuccess={onDocumentLoadSuccess}
                   loading={
-                    <div className={`flex flex-col items-center justify-center h-[50vh] sm:h-[70vh] gap-4`}>
-                      <div className="w-10 h-10 border-2 border-[#6366f1] border-t-transparent rounded-full animate-spin" />
-                      <p className="text-xs text-[#71717a]">Loading PDF…</p>
+                    <div className="flex flex-col items-center justify-center h-[50vh] sm:h-[70vh] gap-4">
+                      <div className="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                      <p className="text-xs text-slate-500">Loading PDF…</p>
                     </div>
                   }
                   error={
                     <div className="flex flex-col items-center justify-center h-[50vh] sm:h-[70vh] text-center p-6">
-                      <div className="w-14 h-14 rounded-full bg-[#1a1a24] flex items-center justify-center mb-4">
-                        <IoBookmarkOutline className="w-7 h-7 text-[#71717a]" />
+                      <div className="w-14 h-14 rounded-full bg-slate-800 flex items-center justify-center mb-4">
+                        <IoBookmarkOutline className="w-7 h-7 text-slate-600" />
                       </div>
-                      <p className="text-[#f5f5f7] font-medium mb-2">PDF not available</p>
-                      <p className="text-[#71717a] text-sm mb-5">Check the book configuration.</p>
+                      <p className="text-slate-200 font-medium mb-2">PDF not available</p>
+                      <p className="text-slate-500 text-sm mb-5">Check the book configuration.</p>
                       <Link href="/dashboard"><Button size="sm">← Dashboard</Button></Link>
                     </div>
                   }
@@ -338,21 +415,6 @@ export default function BookReaderPage() {
                     renderAnnotationLayer={true}
                   />
                 </Document>
-
-                {/* Highlight overlays */}
-                {highlights.filter(h => h.pageNumber === pageNumber).map(highlight => (
-                  <motion.div
-                    key={highlight.id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 0.4 }}
-                    className="absolute cursor-pointer group"
-                    style={{ backgroundColor: highlight.color }}
-                  >
-                    <div className="absolute -top-7 left-0 opacity-0 group-hover:opacity-100 transition-opacity bg-[#1a1a24] rounded-lg px-2 py-1 text-xs text-[#f5f5f7] whitespace-nowrap pointer-events-none">
-                      {highlight.note || 'Highlight'}
-                    </div>
-                  </motion.div>
-                ))}
               </div>
             </Card>
           </div>
@@ -366,7 +428,7 @@ export default function BookReaderPage() {
               animate={{ width: 300, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="hidden lg:flex flex-col bg-[#12121a] border-l border-[rgba(255,255,255,0.08)] overflow-hidden shrink-0"
+              className="hidden lg:flex flex-col bg-slate-900 border-l border-slate-800 overflow-hidden shrink-0"
             >
               <div className="w-[300px] flex flex-col h-full">
                 <HighlightsList />
@@ -376,24 +438,20 @@ export default function BookReaderPage() {
         </AnimatePresence>
       </div>
 
-      {/* ── MOBILE BOTTOM NAVIGATION BAR ── */}
-      <div className={`fixed bottom-0 left-0 right-0 z-30 sm:hidden ${darkMode ? 'bg-[#12121a]/95 border-t border-[rgba(255,255,255,0.08)]' : 'bg-white/95 border-t border-slate-200'} backdrop-blur-xl safe-bottom`}>
+      {/* Mobile Bottom Navigation */}
+      <div className={`fixed bottom-0 left-0 right-0 z-30 sm:hidden ${darkMode ? 'bg-slate-900/95 border-t border-slate-800' : 'bg-white/95 border-t border-slate-200'} backdrop-blur-xl`}>
         <div className="flex items-center justify-between px-2 py-2">
-          {/* Prev */}
           <button
             onClick={goToPrevPage}
             disabled={pageNumber <= 1}
             className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-medium text-sm transition-all disabled:opacity-30 ${
-              darkMode
-                ? 'text-[#a1a1aa] hover:text-[#f5f5f7] hover:bg-[#1a1a24] active:bg-[#1a1a24]'
-                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+              darkMode ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
             }`}
           >
             <IoChevronBack className="w-5 h-5" />
             <span className="text-xs">Prev</span>
           </button>
 
-          {/* Page indicator — tappable to jump */}
           <button
             onClick={() => { setEditingPage(true); setTimeout(() => pageInputRef.current?.focus(), 50) }}
             className="flex-1 mx-1"
@@ -408,28 +466,25 @@ export default function BookReaderPage() {
                 onKeyDown={e => e.key === 'Enter' && handlePageInputSubmit()}
                 placeholder={String(pageNumber)}
                 className={`w-full text-center text-sm font-medium rounded-xl px-2 py-2 outline-none border focus:border-indigo-500 ${
-                  darkMode ? 'bg-[#1a1a24] border-[rgba(255,255,255,0.1)] text-[#f5f5f7]' : 'bg-slate-100 border-slate-300 text-slate-800'
+                  darkMode ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-800'
                 }`}
                 min={1}
                 max={numPages}
               />
             ) : (
-              <div className={`text-center py-2 rounded-xl ${darkMode ? 'hover:bg-[#1a1a24]' : 'hover:bg-slate-100'} transition-colors`}>
-                <span className={`text-sm font-bold ${darkMode ? 'text-[#f5f5f7]' : 'text-slate-800'}`}>{pageNumber}</span>
-                <span className={`text-sm ${darkMode ? 'text-[#71717a]' : 'text-slate-400'}`}> / {numPages || '—'}</span>
-                <div className={`text-[10px] mt-0.5 ${darkMode ? 'text-[#4a4a5a]' : 'text-slate-400'}`}>{progress}% read</div>
+              <div className={`text-center py-2 rounded-xl ${darkMode ? 'hover:bg-slate-800' : 'hover:bg-slate-100'} transition-colors`}>
+                <span className={`text-sm font-bold ${textPrimary}`}>{pageNumber}</span>
+                <span className={`text-sm ${textMuted}`}> / {numPages || '—'}</span>
+                <div className={`text-[10px] mt-0.5 ${textMuted}`}>{progress}% read</div>
               </div>
             )}
           </button>
 
-          {/* Next */}
           <button
             onClick={goToNextPage}
             disabled={pageNumber >= numPages}
             className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-medium text-sm transition-all disabled:opacity-30 ${
-              darkMode
-                ? 'text-[#a1a1aa] hover:text-[#f5f5f7] hover:bg-[#1a1a24] active:bg-[#1a1a24]'
-                : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+              darkMode ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
             }`}
           >
             <span className="text-xs">Next</span>
@@ -438,11 +493,11 @@ export default function BookReaderPage() {
         </div>
       </div>
 
-      {/* ── DESKTOP PAGE NAVIGATION (floating bottom center) ── */}
+      {/* Desktop Page Navigation */}
       <motion.div
         initial={{ y: 20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="hidden sm:flex fixed bottom-6 left-1/2 -translate-x-1/2 z-30 items-center gap-1 px-2 py-1.5 rounded-2xl bg-[#12121a]/90 border border-[rgba(255,255,255,0.1)] backdrop-blur-xl shadow-2xl"
+        className={`hidden sm:flex fixed bottom-6 left-1/2 -translate-x-1/2 z-50 items-center gap-1 px-2 py-1.5 rounded-2xl ${darkMode ? 'bg-slate-900/90 border border-slate-700' : 'bg-white/90 border border-slate-200'} backdrop-blur-xl shadow-2xl`}
       >
         <Button variant="ghost" size="sm" onClick={goToPrevPage} disabled={pageNumber <= 1} className="p-2 h-auto">
           <IoChevronBack className="w-4 h-4" />
@@ -450,7 +505,7 @@ export default function BookReaderPage() {
 
         <button
           onClick={() => { setEditingPage(true); setTimeout(() => pageInputRef.current?.focus(), 50) }}
-          className="px-3 py-1 rounded-xl hover:bg-[#1a1a24] transition-colors"
+          className="px-3 py-1 rounded-xl hover:bg-slate-800 transition-colors"
         >
           {editingPage ? (
             <input
@@ -461,13 +516,13 @@ export default function BookReaderPage() {
               onBlur={handlePageInputSubmit}
               onKeyDown={e => e.key === 'Enter' && handlePageInputSubmit()}
               placeholder={String(pageNumber)}
-              className="w-16 text-center text-sm bg-[#1a1a24] text-[#f5f5f7] outline-none border border-indigo-500 rounded-lg px-1 py-0.5"
+              className="w-16 text-center text-sm bg-slate-800 text-slate-200 outline-none border border-indigo-500 rounded-lg px-1 py-0.5"
               min={1}
               max={numPages}
             />
           ) : (
-            <span className="text-sm text-[#a1a1aa] font-medium">
-              <span className="text-[#f5f5f7]">{pageNumber}</span>
+            <span className="text-sm text-slate-400 font-medium">
+              <span className="text-slate-200">{pageNumber}</span>
               {' / '}{numPages || '—'}
             </span>
           )}
@@ -477,12 +532,11 @@ export default function BookReaderPage() {
           <IoChevronForward className="w-4 h-4" />
         </Button>
 
-        <div className="w-px h-5 bg-[rgba(255,255,255,0.1)] mx-1" />
-
-        <span className="text-[11px] text-[#4a4a5a] pr-1 font-mono">{progress}%</span>
+        <div className="w-px h-5 bg-slate-700 mx-1" />
+        <span className="text-[11px] text-slate-500 pr-1 font-mono">{progress}%</span>
       </motion.div>
 
-      {/* ── MOBILE HIGHLIGHTS BOTTOM SHEET ── */}
+      {/* Mobile Highlights Bottom Sheet */}
       <AnimatePresence>
         {showMobileHighlights && (
           <>
@@ -491,17 +545,17 @@ export default function BookReaderPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowMobileHighlights(false)}
-              className="fixed inset-0 bg-black/60 z-40 lg:hidden"
+              className="fixed inset-0 bg-black/60 z-50 lg:hidden"
             />
             <motion.div
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 28, stiffness: 350 }}
-              className="fixed bottom-0 left-0 right-0 z-50 bg-[#12121a] rounded-t-2xl border-t border-[rgba(255,255,255,0.08)] lg:hidden flex flex-col"
+              className="fixed bottom-0 left-0 right-0 z-60 bg-slate-900 rounded-t-2xl border-t border-slate-800 lg:hidden flex flex-col"
               style={{ maxHeight: '75vh' }}
             >
-              <div className="w-10 h-1 bg-[rgba(255,255,255,0.15)] rounded-full mx-auto mt-2.5 mb-1 shrink-0" />
+              <div className="w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2.5 mb-1 shrink-0" />
               <div className="flex-1 overflow-hidden">
                 <HighlightsList />
               </div>
@@ -510,7 +564,7 @@ export default function BookReaderPage() {
         )}
       </AnimatePresence>
 
-      {/* ── HIGHLIGHT MODAL ── */}
+      {/* Highlight Modal */}
       <Modal
         isOpen={showHighlightModal}
         onClose={() => { setShowHighlightModal(false); setSelectedText(''); setHighlightNote('') }}
@@ -518,12 +572,12 @@ export default function BookReaderPage() {
         size="md"
       >
         <div className="space-y-4">
-          <div className="p-3 bg-[#12121a] rounded-xl border border-[rgba(255,255,255,0.06)]">
-            <p className="text-sm text-[#a1a1aa] line-clamp-4 leading-relaxed italic">&ldquo;{selectedText}&rdquo;</p>
+          <div className="p-3 bg-slate-800 rounded-xl border border-slate-700">
+            <p className="text-sm text-slate-400 line-clamp-4 leading-relaxed italic">"{selectedText}"</p>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#a1a1aa] mb-2.5 uppercase tracking-wide">Color</label>
+            <label className="block text-xs font-medium text-slate-400 mb-2.5 uppercase tracking-wide">Color</label>
             <div className="flex gap-2.5 flex-wrap">
               {HIGHLIGHT_COLORS.map((color) => (
                 <button
@@ -532,7 +586,7 @@ export default function BookReaderPage() {
                   title={color.name}
                   className={`w-10 h-10 rounded-xl transition-all ${
                     selectedColor === color.value
-                      ? 'ring-2 ring-[#6366f1] ring-offset-2 ring-offset-[#1a1a24] scale-110'
+                      ? 'ring-2 ring-indigo-500 ring-offset-2 ring-offset-slate-900 scale-110'
                       : 'hover:scale-110 opacity-80 hover:opacity-100'
                   }`}
                   style={{ backgroundColor: color.value }}
@@ -546,13 +600,13 @@ export default function BookReaderPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#a1a1aa] mb-2 uppercase tracking-wide">Note (optional)</label>
+            <label className="block text-xs font-medium text-slate-400 mb-2 uppercase tracking-wide">Note (optional)</label>
             <textarea
               value={highlightNote}
               onChange={(e) => setHighlightNote(e.target.value)}
               placeholder="Write your thoughts..."
               rows={3}
-              className="w-full bg-[#12121a] border border-[rgba(255,255,255,0.08)] rounded-xl px-4 py-3 text-[#f5f5f7] placeholder-[#71717a] focus:outline-none focus:border-[#6366f1] resize-none text-sm transition-colors"
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none text-sm transition-colors"
             />
           </div>
 

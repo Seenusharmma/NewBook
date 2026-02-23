@@ -10,9 +10,9 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url)
-    const bookId = searchParams.get('bookId')
+    const bookSlug = searchParams.get('bookId')
 
-    if (!bookId) {
+    if (!bookSlug) {
       return NextResponse.json({ error: 'Book ID required' }, { status: 400 })
     }
 
@@ -21,13 +21,21 @@ export async function GET(request: NextRequest) {
     })
 
     if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 })
+      return NextResponse.json([])
+    }
+
+    const book = await prisma.book.findUnique({
+      where: { slug: bookSlug }
+    })
+
+    if (!book) {
+      return NextResponse.json([])
     }
 
     const highlights = await prisma.highlight.findMany({
       where: {
         userId: user.id,
-        bookId
+        bookId: book.id
       },
       orderBy: {
         createdAt: 'desc'
@@ -49,9 +57,9 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { bookId, pageNumber, text, color, note, position } = body
+    const { bookId: bookSlug, pageNumber, text, color, note, position } = body
 
-    if (!bookId || !pageNumber || !text || !color) {
+    if (!bookSlug || !pageNumber || !text || !color) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
 
@@ -60,19 +68,46 @@ export async function POST(request: NextRequest) {
     })
 
     if (!user) {
-      user = await prisma.user.create({
+      try {
+        user = await prisma.user.create({
+          data: {
+            clerkId: userId,
+            email: null,
+            name: 'User'
+          }
+        })
+      } catch (e) {
+        user = await prisma.user.findUnique({
+          where: { clerkId: userId }
+        })
+      }
+    }
+
+    let book = await prisma.book.findUnique({
+      where: { slug: bookSlug }
+    })
+
+    if (!book) {
+      book = await prisma.book.create({
         data: {
-          clerkId: userId,
-          email: `${userId}@placeholder.com`,
-          name: 'User'
+          title: bookSlug,
+          author: 'Unknown',
+          slug: bookSlug,
+          pdfUrl: `/books/${bookSlug}.pdf`,
+          pages: 1,
+          category: 'Uncategorized'
         }
       })
+    }
+
+    if (!user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
     const highlight = await prisma.highlight.create({
       data: {
         userId: user.id,
-        bookId,
+        bookId: book.id,
         pageNumber,
         text,
         color,
